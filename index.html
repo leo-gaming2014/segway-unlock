@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07111f">
+<title>APEX NEXUS</title>
+<style>
+:root{color-scheme:dark;--cyan:#39e6ff;--blue:#477bff;--muted:#91a9c5}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% -10%,#15365a 0,#091526 42%,#050a12 100%);color:#eaf7ff;font-family:Inter,system-ui,Arial,sans-serif;padding:22px}
+main{max-width:760px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;margin:10px 0 28px}
+.logo{font-size:13px;letter-spacing:4px;color:var(--cyan);font-weight:800}
+.pill{border:1px solid #24445e;border-radius:30px;padding:8px 12px;color:#a8c8df;font-size:11px;letter-spacing:1px}
+h1{font-size:clamp(34px,8vw,58px);line-height:1;margin:0;letter-spacing:-2px}
+h1 span{color:var(--cyan);text-shadow:0 0 25px #39e6ff55}
+.sub{color:var(--muted);line-height:1.55;margin:14px 0 25px}
+.panel{background:linear-gradient(145deg,#10243aee,#091523ee);border:1px solid #24415b;border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 18px 55px #0005}
+.statusrow{display:flex;align-items:center;gap:12px}
+.dot{width:10px;height:10px;border-radius:50%;background:#73869a;box-shadow:0 0 14px currentColor}
+.dot.on{background:#43e5a0;color:#43e5a0}
+.status{font-weight:700}
+.small{font-size:12px;color:var(--muted);line-height:1.5}
+button{width:100%;border:0;border-radius:14px;padding:16px 18px;margin-top:16px;background:linear-gradient(100deg,#16b9d8,#426fff);color:#03101c;font-size:15px;font-weight:850;letter-spacing:.4px;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+.secondary{background:#132a40;color:#d9f4ff;border:1px solid #31516c}
+.device{padding:14px;border:1px solid #24415b;border-radius:14px;margin-top:12px;background:#0a1929}
+.device strong{display:block;font-size:15px}
+.device small{color:var(--muted);overflow-wrap:anywhere}
+.tag{float:right;color:var(--cyan);font-size:10px;letter-spacing:1px}
+.console{background:#050d17;border-radius:12px;padding:13px;min-height:90px;max-height:180px;overflow:auto;color:#9fc3d9;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap}
+footer{color:#6e879f;font-size:11px;text-align:center;padding:18px 4px}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo">APEX / NEXUS</div><div class="pill">BLE SCANNER · READ ONLY</div></header>
+<h1>SMART<br><span>CONNECTION</span></h1>
+<p class="sub">Suche nach Bluetooth-Geräten in deiner Nähe. Es werden nicht nur Segway- oder Ninebot-Namen berücksichtigt. Unbekannte Geräte können ebenfalls ausgewählt werden.</p>
+
+<section class="panel">
+ <div class="statusrow"><span id="dot" class="dot"></span><span id="status" class="status">Nicht verbunden</span></div>
+ <p id="detail" class="small">Starte die Suche und wähle im Bluetooth-Fenster ein Gerät aus.</p>
+ <button id="scan">BLUETOOTH-GERÄT SUCHEN</button>
+ <button id="disconnect" class="secondary" disabled>VERBINDUNG TRENNEN</button>
+</section>
+
+<section class="panel">
+ <div class="statusrow"><strong>GERÄTE-INFO</strong><span class="tag">LIVE</span></div>
+ <div id="device" class="device"><span class="small">Noch kein Gerät ausgewählt.</span></div>
+ <p class="small">Hinweis: Bluetooth kann nicht sicher erkennen, ob ein unbekanntes Gerät ein E-Scooter ist. Die Auswahl erfolgt deshalb manuell. Ob Daten verfügbar sind, hängt vom jeweiligen Hersteller ab.</p>
+</section>
+
+<section class="panel">
+ <strong>SYSTEM-KONSOLE</strong>
+ <p class="small">Ereignisse und Verbindungsinformationen</p>
+ <div id="log" class="console">[NEXUS] System bereit.
+[NEXUS] Suche ohne Hersteller-Namensfilter.</div>
+</section>
+<footer>APEX NEXUS · Verbindet nur über die normale Bluetooth-Freigabe des Browsers. Keine Steuerbefehle, keine Sperren-Umgehung.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let device=null, server=null;
+function log(s){$('log').textContent+='\\n'+new Date().toLocaleTimeString()+'  '+s;$('log').scrollTop=$('log').scrollHeight}
+function setStatus(s,on=false){$('status').textContent=s;$('dot').className='dot'+(on?' on':'')}
+$('scan').addEventListener('click',async()=>{
+ if(!navigator.bluetooth){setStatus('Bluetooth nicht verfügbar');$('detail').textContent='Bitte eine unterstützte Version von Chrome auf einer sicheren HTTPS-Seite verwenden.';log('Web Bluetooth nicht unterstützt.');return}
+ $('scan').disabled=true;
+ try{
+  log('Bluetooth-Auswahl geöffnet …');
+  device=await navigator.bluetooth.requestDevice({
+   acceptAllDevices:true,
+   optionalServices:['battery_service']
+  });
+  $('device').innerHTML='<strong></strong><small></small>';
+  $('device').querySelector('strong').textContent=device.name||'Unbekanntes Bluetooth-Gerät';
+  $('device').querySelector('small').textContent='Geräte-ID: '+device.id;
+  setStatus('Gerät ausgewählt');
+  $('detail').textContent='Ausgewählt: '+(device.name||'Unbekanntes Gerät')+'. Verbindung wird aufgebaut …';
+  log('Ausgewählt: '+(device.name||'Unbekannt'));
+  device.addEventListener('gattserverdisconnected',()=>{
+   server=null;setStatus('Nicht verbunden');$('detail').textContent='Die Bluetooth-Verbindung wurde getrennt.';$('disconnect').disabled=true;log('Verbindung getrennt.');
+  });
+  if(!device.gatt){throw new Error('Dieses Gerät bietet keine GATT-Verbindung an.')}
+  server=await device.gatt.connect();
+  setStatus('Verbunden',true);$('detail').textContent='Bluetooth-Verbindung hergestellt. Es werden keine Steuerbefehle gesendet.';
+  $('disconnect').disabled=false;log('GATT-Verbindung hergestellt.');
+  try{
+   const service=await server.getPrimaryService('battery_service');
+   const characteristic=await service.getCharacteristic('battery_level');
+   const value=await characteristic.readValue();
+   const percent=value.getUint8(0);
+   $('device').innerHTML+='<p><strong>Akku: '+percent+' %</strong><small>Standard-Bluetooth-Batterieservice</small></p>';
+   log('Standard-Akkustand gelesen: '+percent+' %.');
+  }catch(e){log('Kein lesbarer Standard-Batterieservice verfügbar.');}
+ }catch(e){
+  if(e.name==='NotFoundError'){log('Kein Gerät ausgewählt.');}
+  else{log('Verbindung nicht möglich: '+(e.message||e));setStatus('Nicht verbunden');$('detail').textContent='Verbindung nicht möglich. Das Gerät unterstützt möglicherweise kein kompatibles Bluetooth-GATT-Profil.';}
+ }finally{$('scan').disabled=false}
+});
+$('disconnect').addEventListener('click',()=>{
+ if(device?.gatt?.connected)device.gatt.disconnect();
+});
+</script>
+</body>
+</html>
