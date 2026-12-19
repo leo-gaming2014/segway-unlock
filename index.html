@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>APEX NEXUS — Scooter Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#070b13;--panel:#101827;--line:#22334a;--cyan:#42e8ff;--violet:#9b7bff;--muted:#91a2b9;--green:#62f5b0;--amber:#ffc66d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#18244a 0,transparent 34%),var(--bg);color:#eaf4ff;font:15px system-ui,Arial,sans-serif;padding:20px}
+main{max-width:980px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(25px,5vw,40px);letter-spacing:2px;margin:4px 0;color:var(--cyan)}.sub{color:var(--muted);font-size:12px;letter-spacing:2px}
+.pill{border:1px solid var(--line);border-radius:30px;padding:8px 12px;color:var(--amber);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:13px;margin:20px 0}
+.card{background:linear-gradient(145deg,#131f31,#0c1421);border:1px solid var(--line);border-radius:17px;padding:17px;min-height:130px;box-shadow:0 10px 30px #0005}
+.label{color:var(--muted);font-size:12px;letter-spacing:1.5px;text-transform:uppercase}.value{font-size:30px;font-weight:750;margin:12px 0 4px}.unit{font-size:14px;color:var(--muted)}.state{font-size:12px;color:var(--amber)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}
+button,select{background:#14263a;color:#eaf4ff;border:1px solid #31506e;border-radius:11px;padding:12px 15px;font-weight:650}
+button.primary{background:linear-gradient(90deg,#087d9a,#5544a8);border:0}button:disabled{opacity:.5}
+section{background:#0d1624;border:1px solid var(--line);border-radius:17px;padding:18px;margin:15px 0}
+h2{font-size:16px;letter-spacing:1px;margin:0 0 12px}.note{color:var(--muted);font-size:13px;line-height:1.55}
+.log{font:12px ui-monospace,monospace;color:#a8c6df;white-space:pre-wrap;max-height:160px;overflow:auto}
+.bar{height:7px;background:#1c2b3d;border-radius:8px;overflow:hidden;margin-top:12px}.bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--violet))}
+@media(max-width:500px){body{padding:13px}.value{font-size:26px}}
+</style>
+</head>
+<body><main>
+<div class="top"><div><div class="sub">CONNECTED MOBILITY / READ-ONLY</div><h1>APEX NEXUS</h1></div><div class="pill" id="connection">● NICHT VERBUNDEN</div></div>
+<p class="note">Dashboard für Scooter-Diagnose. Die Wegfahrsperre blockiert nicht die Anzeige. Es werden nur Daten angezeigt, die das Gerät tatsächlich freigibt.</p>
+<div class="actions">
+<button class="primary" id="connect">Bluetooth verbinden</button>
+<button id="disconnect" disabled>Trennen</button>
+<button id="demo">Demo-Daten: AUS</button>
+</div>
+<div class="grid">
+<div class="card"><div class="label">Akku</div><div class="value" id="battery">— <span class="unit">%</span></div><div class="state" id="batteryState">Noch nicht ausgelesen</div><div class="bar"><span id="batteryBar"></span></div></div>
+<div class="card"><div class="label">Geschwindigkeit</div><div class="value" id="speed">— <span class="unit">km/h</span></div><div class="state" id="speedState">Keine Live-Datenquelle</div></div>
+<div class="card"><div class="label">Temperatur</div><div class="value" id="temp">— <span class="unit">°C</span></div><div class="state" id="tempState">Keine Live-Datenquelle</div></div>
+<div class="card"><div class="label">Standort</div><div class="value" id="location" style="font-size:19px">Nicht verfügbar</div><div class="state" id="locationState">Keine Standortquelle verbunden</div></div>
+<div class="card"><div class="label">Sperrstatus</div><div class="value" id="lock" style="font-size:23px">Unbekannt</div><div class="state">Anzeige unabhängig von der Sperre</div></div>
+<div class="card"><div class="label">Bluetooth</div><div class="value" id="ble" style="font-size:22px">Getrennt</div><div class="state" id="bleState">Warte auf Verbindung</div></div>
+</div>
+<section><h2>GERÄTEINFORMATIONEN</h2><div class="grid" style="margin:0">
+<div><div class="label">Hersteller</div><div id="manufacturer">Nicht verfügbar</div></div>
+<div><div class="label">Modell</div><div id="model">Nicht verfügbar</div></div>
+<div><div class="label">Firmware</div><div id="firmware">Nicht verfügbar</div></div>
+<div><div class="label">Hardware</div><div id="hardware">Nicht verfügbar</div></div>
+</div></section>
+<section><h2>DIAGNOSEPROTOKOLL</h2><div class="log" id="log">[SYSTEM] Dashboard gestartet.\n[INFO] Gesperrt/entsperrt ändert nicht die Anzeige.\n[INFO] Demo-Daten sind simuliert und keine Scooter-Messwerte.</div></section>
+<p class="note">Hinweis: Viele Scooter verwenden herstellerspezifische Bluetooth-Dienste. Wenn Akku oder Geräteinfos nicht freigegeben werden, kann diese Seite sie nicht zuverlässig auslesen. Geschwindigkeit, Temperatur und Standort bleiben ohne passende Datenquelle leer. Keine Entsperr- oder Firmware-Schreibbefehle werden gesendet.</p>
+</main>
+<script>
+let device=null,server=null,demo=false;
+const $=id=>document.getElementById(id);
+function log(s){$('log').textContent+='\\n['+new Date().toLocaleTimeString()+'] '+s;$('log').scrollTop=$('log').scrollHeight}
+function setText(id,v){$(id).textContent=v}
+function unavailable(){if(demo)return;setText('battery','— %');setText('batteryState','Nicht verfügbar');$('batteryBar').style.width='0%';setText('speed','— km/h');setText('speedState','Keine freigegebene Datenquelle');setText('temp','— °C');setText('tempState','Keine freigegebene Datenquelle');setText('location','Nicht verfügbar');setText('locationState','Keine Standortquelle verbunden')}
+function reset(){server=null;device=null;setText('connection','● NICHT VERBUNDEN');setText('ble','Getrennt');setText('bleState','Warte auf Verbindung');$('connect').disabled=false;$('disconnect').disabled=true;['manufacturer','model','firmware','hardware'].forEach(x=>setText(x,'Nicht verfügbar'));unavailable()}
+async function readInfo(uuid,id){try{const svc=await server.getPrimaryService('device_information');const ch=await svc.getCharacteristic(uuid);const v=await ch.readValue();const s=new TextDecoder().decode(v);setText(id,s||'Nicht verfügbar');log(id+': '+(s||'leer'))}catch(e){setText(id,'Nicht verfügbar');}}
+async function connect(){if(!navigator.bluetooth){log('Web Bluetooth wird in diesem Browser nicht unterstützt.');alert('Web Bluetooth wird hier nicht unterstützt. Bitte Chrome auf Android oder einen kompatiblen Browser verwenden.');return}
+try{device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:['battery_service','device_information']});device.addEventListener('gattserverdisconnected',reset);server=await device.gatt.connect();setText('connection','● VERBUNDEN');setText('ble',device.name||'Verbunden');setText('bleState','Bluetooth-Verbindung aktiv');$('connect').disabled=true;$('disconnect').disabled=false;log('Verbunden mit '+(device.name||'Scooter'));
+try{const svc=await server.getPrimaryService('battery_service');const ch=await svc.getCharacteristic('battery_level');const val=(await ch.readValue()).getUint8(0);setText('battery',val+' %');setText('batteryState','Echter GATT-Messwert');$('batteryBar').style.width=Math.max(0,Math.min(100,val))+'%';log('Akku: '+val+'%')}catch(e){setText('battery','— %');setText('batteryState','Dienst nicht freigegeben');log('Akku-Dienst nicht verfügbar')}
+await readInfo('manufacturer_name_string','manufacturer');await readInfo('model_number_string','model');await readInfo('firmware_revision_string','firmware');await readInfo('hardware_revision_string','hardware');
+}catch(e){log('Verbindung nicht hergestellt: '+e.message)}}
+$('connect').onclick=connect;$('disconnect').onclick=()=>{if(device?.gatt?.connected)device.gatt.disconnect();reset();log('Getrennt')};
+$('demo').onclick=()=>{demo=!demo;$('demo').textContent='Demo-Daten: '+(demo?'AN':'AUS');if(demo){setText('battery','82 %');setText('batteryState','SIMULATION — kein echter Messwert');$('batteryBar').style.width='82%';setText('speed','0 km/h');setText('speedState','SIMULATION');setText('temp','24 °C');setText('tempState','SIMULATION');setText('location','Demo-Standort');setText('locationState','SIMULATION');setText('lock','Gesperrt (Demo)');log('Demo-Daten aktiviert')}else{setText('lock','Unbekannt');unavailable();log('Demo-Daten deaktiviert')}};
+</script></body></html>
